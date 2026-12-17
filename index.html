@@ -87,6 +87,37 @@
   .footer{display:flex;gap:8px;justify-content:center}
   .footer button,.footer label{font-size:12px;color:var(--sub);background:none;border:1px solid var(--line);border-radius:20px;padding:6px 14px;cursor:pointer}
   .footer input{display:none}
+
+  /* 福運ライオン */
+  .lion-card{text-align:center;background:linear-gradient(180deg,#fffaf0,#fdf0d8)}
+  .lion-card .ttl{font-family:"Hiragino Mincho ProN","Noto Serif JP","Yu Mincho",serif;font-size:17px;color:var(--accent);letter-spacing:.15em}
+  .lion-stage{width:200px;height:200px;margin:4px auto 0}
+  .lion-stage svg{width:100%;height:100%;animation:bob 3s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  .lion-name{font-size:19px;font-weight:700;margin-top:2px}
+  .lion-lv{font-size:12px;color:var(--accent2);letter-spacing:.1em}
+  .fukuun{font-size:13px;color:var(--sub);margin-top:8px}
+  .fukuun b{font-size:24px;color:var(--accent);font-weight:700;margin:0 2px}
+  .bar{height:12px;background:#efe3cc;border-radius:8px;overflow:hidden;margin:10px 0 6px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:8px;transition:width .8s}
+  .next{font-size:12.5px;color:var(--sub)}
+  .dots{display:flex;justify-content:center;gap:6px;margin-top:10px}
+  .dots span{width:9px;height:9px;border-radius:50%;background:#e6d6b8}
+  .dots span.on{background:var(--accent2)}
+  .dots span.cur{background:var(--accent);transform:scale(1.3)}
+  .stages{margin-top:10px;font-size:12px;color:var(--sub);text-align:left;display:none}
+  .stages.show{display:block}
+  .stages div{display:flex;justify-content:space-between;padding:4px 2px;border-bottom:1px solid #f0e4cf}
+  .stages div.done{color:var(--ink)}
+  .link-btn{background:none;border:none;color:var(--accent2);font-size:12px;margin-top:8px;cursor:pointer;text-decoration:underline}
+  .celebrate{position:fixed;inset:0;background:rgba(43,36,32,.6);display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+  .celebrate.show{display:flex}
+  .celebrate .box{background:#fffaf0;border-radius:20px;padding:22px 20px;text-align:center;max-width:320px;width:100%;animation:pop .5s ease}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+  .celebrate .msg{font-size:14px;color:var(--accent2);letter-spacing:.1em}
+  .celebrate .nm{font-size:22px;font-weight:700;color:var(--accent);margin:4px 0 10px}
+  .celebrate .lion-stage{width:180px;height:180px}
+  .celebrate button{margin-top:12px;padding:12px 30px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:16px}
 </style>
 </head>
 <body>
@@ -105,6 +136,28 @@
   <div class="today-sum">
     <div>今日<b id="todayMin">0分</b></div>
     <div>今月<b id="monthMin">0分</b></div>
+  </div>
+</div>
+
+<div class="card lion-card">
+  <div class="ttl">福運ライオン</div>
+  <div class="lion-stage" id="lionImg"></div>
+  <div class="lion-lv" id="lionLv"></div>
+  <div class="lion-name" id="lionName"></div>
+  <div class="fukuun">これまでの福運<b id="fukuun">0</b>遍</div>
+  <div class="bar"><i id="lionBar" style="width:0"></i></div>
+  <div class="next" id="lionNext"></div>
+  <div class="dots" id="lionDots"></div>
+  <button class="link-btn" id="stagesBtn">成長のみちのりを見る</button>
+  <div class="stages" id="stages"></div>
+</div>
+
+<div class="celebrate" id="celebrate">
+  <div class="box">
+    <div class="msg">福運がたまって成長しました！</div>
+    <div class="lion-stage" id="celImg"></div>
+    <div class="nm" id="celName"></div>
+    <button id="celClose">やったね！</button>
   </div>
 </div>
 
@@ -297,7 +350,113 @@ function renderSums(){
   document.getElementById('todayMin').textContent = fmt(dayTotal(ymd(n)));
   document.getElementById('monthMin').textContent = fmt(monthTotal(n.getFullYear(), n.getMonth()).t);
 }
-function renderAll(withTimer=true){ if(withTimer) renderTimer(); renderSums(); renderCal(); renderDetail(); }
+/* ===== 福運ライオン ===== */
+// 1分 = 50遍（1000遍 = 20分）。最終形態は100万遍 = 20,000分
+const HEN_PER_MIN = 50;
+const LIONS = [
+  {name:'赤ちゃんライオン', hen:0},
+  {name:'子ライオン',       hen:10000},
+  {name:'やんちゃライオン', hen:50000},
+  {name:'若獅子',           hen:150000},
+  {name:'勇者の獅子',       hen:300000},
+  {name:'王者の獅子',       hen:600000},
+  {name:'師子王',           hen:1000000},
+];
+const totalMinutes = () => Object.keys(data.sessions).reduce((a,k)=>a+dayTotal(k),0);
+const stageOf = hen => { let s=0; LIONS.forEach((l,i)=>{ if(hen>=l.hen) s=i; }); return s; };
+
+function lionSVG(s){
+  const baby = s===0, final = s===6;
+  const sc = 0.72 + s*0.047;
+  const maneR = [0,52,60,68,74,80,86][s];
+  const maneOut = ['','#e9a44c','#df8f35','#c9712a','#b3561f','#9c3f18','#8a2a14'][s];
+  const maneIn  = ['','#f2bb63','#eaa64a','#dd8c38','#cf762c','#c45f22','#d4882a'][s];
+  const face = baby ? '#f7d29a' : '#f2c27a';
+  let g = '';
+  if(s>=5){
+    g += `<defs><radialGradient id="aura${s}"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient></defs>
+          <circle cx="100" cy="104" r="98" fill="url(#aura${s})"/>`;
+  }
+  const spikes = (r, n, rot, col) => {
+    let p=[]; for(let i=0;i<n*2;i++){ const a=(i/(n*2))*Math.PI*2+rot; const rr = i%2? r*0.78 : r;
+      p.push((100+Math.cos(a)*rr*sc).toFixed(1)+','+(104+Math.sin(a)*rr*sc).toFixed(1)); }
+    return `<polygon points="${p.join(' ')}" fill="${col}" stroke="${col}" stroke-width="6" stroke-linejoin="round"/>`;
+  };
+  if(maneR){ g += spikes(maneR, 14+s, 0, maneOut) + spikes(maneR*0.86, 14+s, 0.2, maneIn); }
+  const hr = (baby?46:42)*sc, ex = 30*sc, ey = 104-30*sc;
+  // 耳
+  g += `<circle cx="${100-ex}" cy="${ey}" r="${13*sc}" fill="${face}"/><circle cx="${100-ex}" cy="${ey}" r="${7*sc}" fill="#e8a8a0"/>
+        <circle cx="${100+ex}" cy="${ey}" r="${13*sc}" fill="${face}"/><circle cx="${100+ex}" cy="${ey}" r="${7*sc}" fill="#e8a8a0"/>`;
+  // 顔
+  g += `<circle cx="100" cy="106" r="${hr}" fill="${face}"/>`;
+  // 目
+  const eyX = 16*sc, eyY = 100;
+  if(s<=1){
+    g += `<circle cx="${100-eyX}" cy="${eyY}" r="${7*sc}" fill="#3a2a20"/><circle cx="${100+eyX}" cy="${eyY}" r="${7*sc}" fill="#3a2a20"/>
+          <circle cx="${100-eyX+2.5*sc}" cy="${eyY-2.5*sc}" r="${2.6*sc}" fill="#fff"/><circle cx="${100+eyX+2.5*sc}" cy="${eyY-2.5*sc}" r="${2.6*sc}" fill="#fff"/>`;
+  }else{
+    g += `<ellipse cx="${100-eyX}" cy="${eyY}" rx="${5*sc}" ry="${5.5*sc}" fill="#3a2a20"/><ellipse cx="${100+eyX}" cy="${eyY}" rx="${5*sc}" ry="${5.5*sc}" fill="#3a2a20"/>
+          <circle cx="${100-eyX+1.8*sc}" cy="${eyY-2*sc}" r="${1.8*sc}" fill="#fff"/><circle cx="${100+eyX+1.8*sc}" cy="${eyY-2*sc}" r="${1.8*sc}" fill="#fff"/>`;
+    // 凛々しい眉
+    const t = s>=3 ? 4 : 1.5;
+    g += `<path d="M${100-eyX-8*sc} ${eyY-11*sc+ -t*0} L${100-eyX+7*sc} ${eyY-9*sc+t}" stroke="#7a4a22" stroke-width="${2.6*sc}" stroke-linecap="round"/>
+          <path d="M${100+eyX+8*sc} ${eyY-11*sc} L${100+eyX-7*sc} ${eyY-9*sc+t}" stroke="#7a4a22" stroke-width="${2.6*sc}" stroke-linecap="round"/>`;
+  }
+  // ほっぺ
+  if(s<=2) g += `<ellipse cx="${100-26*sc}" cy="${116}" rx="${6*sc}" ry="${4*sc}" fill="#f4a29a" opacity=".6"/><ellipse cx="${100+26*sc}" cy="${116}" rx="${6*sc}" ry="${4*sc}" fill="#f4a29a" opacity=".6"/>`;
+  // マズル・鼻・口
+  g += `<ellipse cx="${100-8*sc}" cy="${122*1}" rx="${11*sc}" ry="${9*sc}" fill="#fff6e6"/><ellipse cx="${100+8*sc}" cy="122" rx="${11*sc}" ry="${9*sc}" fill="#fff6e6"/>
+        <path d="M${100-6*sc} ${113} L${100+6*sc} ${113} L100 ${113+6*sc} Z" fill="#6b3a2a" stroke="#6b3a2a" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M100 ${119+0*sc} Q${100-5*sc} ${126} ${100-9*sc} ${123}" fill="none" stroke="#6b3a2a" stroke-width="${1.8*sc}" stroke-linecap="round"/>
+        <path d="M100 ${119} Q${100+5*sc} ${126} ${100+9*sc} ${123}" fill="none" stroke="#6b3a2a" stroke-width="${1.8*sc}" stroke-linecap="round"/>`;
+  // 王冠（最終形態）
+  if(final){
+    const cy = 104 - maneR*sc + 6;
+    g += `<g transform="translate(100 ${cy})"><path d="M-24 0 L-28 -24 L-14 -10 L0 -30 L14 -10 L28 -24 L24 0 Z" fill="#f4c430" stroke="#b8862f" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="0" cy="-12" r="4" fill="#c0392b"/><circle cx="-15" cy="-5" r="2.6" fill="#2c6fb3"/><circle cx="15" cy="-5" r="2.6" fill="#2c6fb3"/></g>`;
+  }
+  // 王者のきらめき
+  if(s>=5){
+    [[30,40],[170,50],[26,160],[176,150]].forEach(([x,y])=>{
+      g += `<path d="M${x} ${y-7} L${x+2} ${y-2} L${x+7} ${y} L${x+2} ${y+2} L${x} ${y+7} L${x-2} ${y+2} L${x-7} ${y} L${x-2} ${y-2} Z" fill="#f4c430"/>`;
+    });
+  }
+  return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
+}
+
+function renderLion(){
+  const mins = totalMinutes(), hen = mins*HEN_PER_MIN, s = stageOf(hen);
+  document.getElementById('lionImg').innerHTML = lionSVG(s);
+  document.getElementById('lionName').textContent = LIONS[s].name + (s===6 ? '（最終形態）' : '');
+  document.getElementById('lionLv').textContent = `第${s+1}形態 ／ 全7形態`;
+  document.getElementById('fukuun').textContent = hen.toLocaleString();
+  let pct = 100, next = '最終形態に到達しました！ 師子王の福運です 🦁👑';
+  if(s<6){
+    const a = LIONS[s].hen, b = LIONS[s+1].hen, rest = b-hen;
+    pct = (hen-a)/(b-a)*100;
+    next = `「${LIONS[s+1].name}」まで あと ${rest.toLocaleString()}遍（約${Math.ceil(rest/HEN_PER_MIN).toLocaleString()}分）`;
+  }
+  document.getElementById('lionBar').style.width = pct.toFixed(1)+'%';
+  document.getElementById('lionNext').textContent = next;
+  document.getElementById('lionDots').innerHTML = LIONS.map((_,i)=>`<span class="${i<s?'on':i===s?'cur':''}"></span>`).join('');
+  document.getElementById('stages').innerHTML = LIONS.map((l,i)=>
+    `<div class="${i<=s?'done':''}"><span>${i<=s?'✔':'・'} ${l.name}</span><span>${l.hen.toLocaleString()}遍（${(l.hen/HEN_PER_MIN).toLocaleString()}分）</span></div>`).join('');
+  // 成長チェック
+  if(typeof data.lionStage !== 'number'){ data.lionStage = s; save(); }
+  else if(s > data.lionStage){
+    data.lionStage = s; save();
+    document.getElementById('celImg').innerHTML = lionSVG(s);
+    document.getElementById('celName').textContent = LIONS[s].name + (s===6 ? '（最終形態）' : '') + 'になりました';
+    document.getElementById('celebrate').classList.add('show');
+  }else if(s < data.lionStage){ data.lionStage = s; save(); }
+}
+document.getElementById('celClose').onclick = () => document.getElementById('celebrate').classList.remove('show');
+document.getElementById('stagesBtn').onclick = () => {
+  const el = document.getElementById('stages'); el.classList.toggle('show');
+  document.getElementById('stagesBtn').textContent = el.classList.contains('show') ? '閉じる' : '成長のみちのりを見る';
+};
+
+function renderAll(withTimer=true){ if(withTimer) renderTimer(); renderSums(); renderCal(); renderDetail(); renderLion(); }
 
 /* バックアップ */
 document.getElementById('exportBtn').onclick = () => {
