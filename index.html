@@ -80,6 +80,8 @@
   .sess{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:7px 0;border-bottom:1px solid var(--soft)}
   .sess button{background:none;border:none;color:var(--sub);font-size:13px;cursor:pointer;padding:4px 8px}
   .add-row{display:flex;gap:6px;margin-top:10px}
+  .add-row input[type=time]{flex:0 0 auto;width:110px}
+  .sess .tag{font-size:11px;color:var(--accent2);border:1px solid var(--accent2);border-radius:8px;padding:0 5px;margin-left:4px}
   .add-row input{flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
   .add-row button{padding:10px 14px;border:none;border-radius:10px;background:var(--accent2);color:#fff;font-size:14px;cursor:pointer}
   .none{font-size:13px;color:var(--sub)}
@@ -174,7 +176,8 @@
     <h3><span id="dTitle"></span><span id="dSum"></span></h3>
     <div id="dList"></div>
     <div class="add-row">
-      <input type="number" id="addMin" inputmode="numeric" min="1" placeholder="分数を手入力">
+      <input type="time" id="addTime" aria-label="開始時刻">
+      <input type="number" id="addMin" inputmode="numeric" min="1" placeholder="分数">
       <button id="addBtn">追加</button>
     </div>
   </div>
@@ -326,8 +329,10 @@ function renderDetail(){
   document.getElementById('dTitle').textContent = `${m}月${d}日`;
   document.getElementById('dSum').textContent = `合計 ${fmt(dayTotal(selected))}`;
   const list = data.sessions[selected]||[];
+  const tIn = document.getElementById('addTime');
+  if(!tIn.value){ const n = new Date(); tIn.value = `${pad(n.getHours())}:${pad(n.getMinutes())}`; }
   document.getElementById('dList').innerHTML = list.length
-    ? list.map((x,i)=>`<div class="sess"><span>${x.s?`${hm(x.s)}〜${hm(x.e)}`:'手入力'}　<b>${x.m}分</b></span>
+    ? list.map((x,i)=>`<div class="sess"><span>${x.s?`${hm(x.s)}〜${hm(x.e)}`:''}${x.manual||!x.s?'<span class="tag">手入力</span>':''}　<b>${x.m}分</b></span>
         <button data-i="${i}">削除</button></div>`).join('')
     : '<div class="none">記録はありません</div>';
   document.querySelectorAll('#dList button').forEach(b => b.onclick = () => {
@@ -338,9 +343,15 @@ function renderDetail(){
 }
 document.getElementById('addBtn').onclick = () => {
   const inp = document.getElementById('addMin'), m = parseInt(inp.value,10);
+  const tIn = document.getElementById('addTime');
   if(!selected || !(m>0)) return;
-  (data.sessions[selected] = data.sessions[selected]||[]).push({s:null, e:null, m});
-  inp.value=''; save(); renderAll(false);
+  if(!tIn.value){ alert('開始時刻を入力してください'); return; }
+  const [y,mo,d] = selected.split('-').map(Number), [hh,mm] = tIn.value.split(':').map(Number);
+  const st = new Date(y, mo-1, d, hh, mm).getTime();
+  const list = (data.sessions[selected] = data.sessions[selected]||[]);
+  list.push({s:st, e:st + m*60000, m, manual:true});
+  list.sort((a,b)=>(a.s||0)-(b.s||0));
+  inp.value=''; tIn.value=''; save(); renderAll(false);
 };
 document.getElementById('prev').onclick = () => { view.setMonth(view.getMonth()-1); renderCal(); };
 document.getElementById('next').onclick = () => { view.setMonth(view.getMonth()+1); renderCal(); };
