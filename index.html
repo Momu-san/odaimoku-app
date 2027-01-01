@@ -103,6 +103,11 @@
   .bar{height:12px;background:#efe3cc;border-radius:8px;overflow:hidden;margin:10px 0 6px}
   .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:8px;transition:width .8s}
   .next{font-size:12.5px;color:var(--sub)}
+  .goal{margin:10px auto 2px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:13px}
+  .goal label{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;color:var(--ink)}
+  .goal input{padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fffdf8;min-width:0}
+  .goal-res{margin-top:8px;color:var(--sub);font-size:12.5px;line-height:1.6}
+  .goal-res b{color:var(--accent);font-size:18px;margin:0 2px}
   .rule{font-size:11.5px;color:var(--accent2);margin-top:6px}
   .dots{display:flex;justify-content:center;gap:6px;margin-top:10px}
   .dots span{width:9px;height:9px;border-radius:50%;background:#e6d6b8}
@@ -148,6 +153,10 @@
   <div class="lion-lv" id="lionLv"></div>
   <div class="lion-name" id="lionName"></div>
   <div class="fukuun">これまでの福運<b id="fukuun">0</b>遍</div>
+  <div class="goal">
+    <label>100万遍の目標日 <input type="date" id="goalDate"></label>
+    <div class="goal-res" id="goalRes"></div>
+  </div>
   <div class="bar"><i id="lionBar" style="width:0"></i></div>
   <div class="next" id="lionNext"></div>
   <div class="rule">※お題目1分を50遍として数えています（1000遍＝20分）</div>
@@ -437,8 +446,25 @@ function lionSVG(s){
   return `<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">${g}</svg>`;
 }
 
+function renderGoal(hen){
+  const inp = document.getElementById('goalDate'), res = document.getElementById('goalRes');
+  if(data.goalDate && inp.value !== data.goalDate) inp.value = data.goalDate;
+  const GOAL = 1000000, rest = GOAL - hen;
+  if(rest <= 0){ res.innerHTML = '🎉 100万遍を達成しました！'; return; }
+  if(!data.goalDate){ res.textContent = '目標日を入れると、1日に必要なお題目を計算します'; return; }
+  const [y,m,d] = data.goalDate.split('-').map(Number);
+  const n = new Date(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  const days = Math.round((new Date(y,m-1,d) - today)/86400000) + 1; // 今日と目標日を含む
+  if(days <= 0){ res.textContent = '目標日が過ぎています。新しい目標日を入れてください'; return; }
+  const perHen = Math.ceil(rest/days), perMin = Math.ceil(rest/HEN_PER_MIN/days);
+  res.innerHTML = `目標日まで あと${days.toLocaleString()}日（今日を含む）・残り${rest.toLocaleString()}遍<br>
+    1日あたり<b>${perHen.toLocaleString()}</b>遍（約<b>${perMin.toLocaleString()}</b>分）`;
+}
+document.getElementById('goalDate').onchange = e => { data.goalDate = e.target.value || null; save(); renderLion(); };
+
 function renderLion(){
   const mins = totalMinutes(), hen = mins*HEN_PER_MIN, s = stageOf(hen);
+  renderGoal(hen);
   document.getElementById('lionImg').innerHTML = lionSVG(s);
   document.getElementById('lionName').textContent = LIONS[s].name + (s===6 ? '（最終形態）' : '');
   document.getElementById('lionLv').textContent = `第${s+1}形態 ／ 全7形態`;
@@ -486,7 +512,7 @@ document.getElementById('importFile').onchange = e => {
       const d = JSON.parse(r.result);
       if(!d.sessions) throw 0;
       if(!confirm('現在の記録をバックアップの内容で置き換えますか？')) return;
-      data = {sessions:d.sessions, running:null}; save(); renderAll(); alert('復元しました');
+      data = {sessions:d.sessions, running:null, goalDate:d.goalDate||null}; save(); renderAll(); alert('復元しました');
     }catch(err){ alert('ファイルを読み込めませんでした'); }
     e.target.value='';
   };
